@@ -5,6 +5,7 @@ const Student = require('../../../models/Student');
 const Attendance = require('../../../models/Attendance');
 const { QuizAttempt, Submission } = require('../../lms/models');
 const RiskProfile = require('../models/RiskProfile');
+const { canAccessStudent, teacherAssignments } = require('../../../middleware/recordAccess');
 
 // Import risk calculator service
 const riskCalculator = require('../services/riskCalculator');
@@ -14,6 +15,7 @@ const { sendCriticalRiskEmail } = require('../services/emailService');
 // New per-student endpoint
 router.get('/risk-profile/:studentId', protect, authorize('super-admin', 'admin', 'teacher'), async (req, res) => {
   try {
+    if (!(await canAccessStudent(req.user, req.params.studentId))) return res.status(403).json({ error: { message: 'Not authorized to view this risk profile' } });
     const profile = await riskCalculator.getRiskProfile(req.params.studentId);
     if (!profile) return res.status(404).json({ error: { message: 'Risk profile not found' } });
     res.json(profile);
@@ -81,7 +83,13 @@ router.post('/calculate-risk', protect, authorize('super-admin', 'admin'), async
 // @route GET /api/analytics/watchlist
 router.get('/watchlist', protect, authorize('super-admin', 'admin', 'teacher'), async (req, res) => {
   try {
-    const watchlist = await RiskProfile.find({ riskScore: { $gte: 25 } })
+    const query = { riskScore: { $gte: 25 } };
+    if (req.user.role === 'teacher') {
+      const { classIds } = await teacherAssignments(req.user._id);
+      const students = classIds.length ? await Student.find({ currentClass: { $in: classIds } }).select('_id') : [];
+      query.student = { $in: students.map(student => student._id) };
+    }
+    const watchlist = await RiskProfile.find(query)
       .populate({ path: 'student', populate: { path: 'user', select: 'name' } })
       .sort({ riskScore: -1 });
     

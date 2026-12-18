@@ -2,6 +2,11 @@ node_modules/
 client/node_modules/
 server/node_modules/
 .env
+backend/.env
+web/.env
+mobile/.env
+*.env.local
+.env.*.local
 .DS_Store
 dist/
 build/

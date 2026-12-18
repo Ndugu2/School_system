@@ -11,7 +11,7 @@ const { canAccessStudent } = require('../../../middleware/recordAccess');
 // ═══════════════════════════════════════════════════════════════════════════
 
 // GET /api/health/profiles — list all (admin/teacher)
-router.get('/profiles', protect, authorize('super-admin', 'admin', 'teacher'), async (req, res) => {
+router.get('/profiles', protect, authorize('super-admin', 'admin'), async (req, res) => {
   try {
     const profiles = await HealthProfile.find()
       .populate({ path: 'student', populate: { path: 'user', select: 'name' } })
@@ -41,7 +41,7 @@ router.get('/profiles/:studentId', protect, async (req, res) => {
 });
 
 // PUT /api/health/profiles/:studentId — upsert
-router.put('/profiles/:studentId', protect, authorize('super-admin', 'admin', 'teacher'), async (req, res) => {
+router.put('/profiles/:studentId', protect, authorize('super-admin', 'admin'), async (req, res) => {
   try {
     const profile = await HealthProfile.findOneAndUpdate(
       { student: req.params.studentId },
@@ -59,7 +59,7 @@ router.put('/profiles/:studentId', protect, authorize('super-admin', 'admin', 't
 // ═══════════════════════════════════════════════════════════════════════════
 
 // GET /api/health/records?studentId=&visitType=&from=&to=
-router.get('/records', protect, authorize('super-admin', 'admin', 'teacher'), async (req, res) => {
+router.get('/records', protect, authorize('super-admin', 'admin'), async (req, res) => {
   try {
     const { studentId, visitType, from, to, page = 1, limit = 50 } = req.query;
     const query = {};
@@ -86,7 +86,7 @@ router.get('/records', protect, authorize('super-admin', 'admin', 'teacher'), as
 });
 
 // POST /api/health/records — log a new visit
-router.post('/records', protect, authorize('super-admin', 'admin', 'teacher'), async (req, res) => {
+router.post('/records', protect, authorize('super-admin', 'admin'), async (req, res) => {
   try {
     const record = await HealthRecord.create({
       ...req.body,
@@ -100,7 +100,7 @@ router.post('/records', protect, authorize('super-admin', 'admin', 'teacher'), a
 });
 
 // PUT /api/health/records/:id
-router.put('/records/:id', protect, authorize('super-admin', 'admin', 'teacher'), async (req, res) => {
+router.put('/records/:id', protect, authorize('super-admin', 'admin'), async (req, res) => {
   try {
     const record = await HealthRecord.findByIdAndUpdate(req.params.id, req.body, { new: true, runValidators: true });
     if (!record) return res.status(404).json({ error: { message: 'Record not found' } });
@@ -125,7 +125,7 @@ router.delete('/records/:id', protect, authorize('super-admin', 'admin'), async 
 // ═══════════════════════════════════════════════════════════════════════════
 
 // GET /api/health/stats
-router.get('/stats', protect, authorize('super-admin', 'admin', 'teacher'), async (req, res) => {
+router.get('/stats', protect, authorize('super-admin', 'admin'), async (req, res) => {
   try {
     const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
 

@@ -23,7 +23,9 @@
     "nodemailer": "^9.0.0",
     "pdfkit": "^0.19.1",
     "qrcode": "^1.5.4",
-    "school-system-uganda": "file:.."
+    "school-system-uganda": "file:..",
+    "swagger-jsdoc": "^6.3.0",
+    "swagger-ui-express": "^5.0.1"
   },
   "devDependencies": {
     "nodemon": "^3.1.0"

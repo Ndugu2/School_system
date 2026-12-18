@@ -37,10 +37,45 @@ const generateStudentId = async () => {
   return `${prefix}${String(sequence).padStart(4, '0')}`;
 };
 
+/**
+ * @swagger
+ * /students:
+ *   post:
+ *     summary: Enroll a new student
+ *     description: Creates a User account and Student profile. Admin/Super-Admin only.
+ *     tags: [Students]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [name, password, classId]
+ *             properties:
+ *               name: { type: string }
+ *               email: { type: string, format: email }
+ *               password: { type: string }
+ *               classId: { type: string, description: 'MongoDB ObjectId of the class' }
+ *               parentName: { type: string }
+ *               parentPhone: { type: string }
+ *               parentEmail: { type: string }
+ *               dob: { type: string, format: date }
+ *               gender: { type: string, enum: [Male, Female] }
+ *     responses:
+ *       201:
+ *         description: Student enrolled successfully
+ *         content:
+ *           application/json:
+ *             schema: { $ref: '#/components/schemas/Student' }
+ *       400:
+ *         description: Validation error
+ *       404:
+ *         description: Class not found
+ */
 // @route   POST /api/students
 // @desc    Enroll a new student (Creates User account + Student profile)
 // @access  Private (Admin/Super-Admin)
-router.post('/', protect, authorize('admin', 'super-admin', 'registrar'), async (req, res) => {
+router.post('/', protect, authorize('admin', 'super-admin'), async (req, res) => {
   const { 
     name, email, password, dob, gender, classId,
     parentName, parentPhone, parentEmail, parentRelationship, parentOccupation,
@@ -125,11 +160,40 @@ router.post('/', protect, authorize('admin', 'super-admin', 'registrar'), async 
   }
 });
 
+/**
+ * @swagger
+ * /students:
+ *   get:
+ *     summary: List students
+ *     description: Returns a paginated list of students. Use countOnly=true for a fast total count.
+ *     tags: [Students]
+ *     parameters:
+ *       - in: query
+ *         name: page
+ *         schema: { type: integer, default: 1 }
+ *       - in: query
+ *         name: limit
+ *         schema: { type: integer, default: 50 }
+ *       - in: query
+ *         name: classId
+ *         schema: { type: string }
+ *         description: Filter by class ObjectId
+ *       - in: query
+ *         name: countOnly
+ *         schema: { type: boolean }
+ *         description: Return only the total count, no student data
+ *     responses:
+ *       200:
+ *         description: Paginated students or count
+ *         content:
+ *           application/json:
+ *             schema: { $ref: '#/components/schemas/PaginatedStudents' }
+ */
 // @route   GET /api/students
-// @desc    Get all students (with optional filtering by class)
+// @desc    Get all students (with optional filtering by class, pagination, or countOnly)
 // @access  Private
 router.get('/', protect, authorize('super-admin', 'admin', 'registrar', 'supervisor', 'deputy-head', 'academic-admin', 'class-teacher', 'teacher', 'student', 'parent'), async (req, res) => {
-  const { classId } = req.query;
+  const { classId, countOnly } = req.query;
   const filter = {};
   let assignedClassIds = null;
 
@@ -144,7 +208,7 @@ router.get('/', protect, authorize('super-admin', 'admin', 'registrar', 'supervi
     assignedClassIds = (teacher?.classes || []).map(String);
     filter.currentClass = { $in: teacher?.classes || [] };
   }
-  
+
   if (classId) {
     if (assignedClassIds && !assignedClassIds.includes(String(classId))) {
       return res.status(403).json({ error: { message: 'Not authorized to view students in this class' } });
@@ -153,10 +217,26 @@ router.get('/', protect, authorize('super-admin', 'admin', 'registrar', 'supervi
   }
 
   try {
-    const students = await Student.find(filter)
-      .populate('user', '-password')
-      .populate('currentClass');
-    res.status(200).json(students);
+    if (countOnly === 'true') {
+      const total = await Student.countDocuments(filter);
+      return res.status(200).json({ total });
+    }
+
+    const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+    const limit = Math.max(1, parseInt(req.query.limit, 10) || 50);
+    const skip = (page - 1) * limit;
+
+    const [students, total] = await Promise.all([
+      Student.find(filter)
+        .populate('user', '-password')
+        .populate('currentClass')
+        .skip(skip)
+        .limit(limit),
+      Student.countDocuments(filter),
+    ]);
+
+    const totalPages = Math.ceil(total / limit);
+    res.status(200).json({ data: students, total, page, totalPages });
   } catch (error) {
     res.status(500).json({ error: { message: error.message } });
   }

@@ -7,6 +7,8 @@ const cron = require('node-cron');
 const rateLimit = require('express-rate-limit');
 const helmet = require('helmet');
 require('dotenv').config();
+const swaggerUi = require('swagger-ui-express');
+const swaggerSpec = require('./config/swagger');
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -122,6 +124,16 @@ app.get('/api/health', (req, res) => {
     environment: process.env.VERCEL ? 'vercel-serverless' : 'standalone',
     timestamp: new Date()
   });
+});
+
+// ── API Documentation ─────────────────────────────────────────────────────────
+app.use('/api/docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec, {
+  customSiteTitle: 'Ndugu Academy API Docs',
+  customCss: '.swagger-ui .topbar { background-color: #1e40af; }',
+}));
+app.get('/api/docs.json', (req, res) => {
+  res.setHeader('Content-Type', 'application/json');
+  res.send(swaggerSpec);
 });
 
 // ── Core Routes ─────────────────────────────────────────────────────────────

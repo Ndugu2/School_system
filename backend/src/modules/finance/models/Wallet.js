@@ -7,7 +7,7 @@ const walletSchema = new mongoose.Schema({
   transactions: [
     {
       type: { type: String, enum: ['deposit', 'purchase'], required: true },
-      amount: { type: Number, required: true },
+      amount: { type: Number, required: true, min: 1 },
       vendor: { type: String }, // e.g., "School Cafeteria"
       itemDescription: { type: String }, // e.g., "Lunch Meal"
       date: { type: Date, default: Date.now }

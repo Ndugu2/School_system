@@ -26,8 +26,8 @@ export default function DashboardOverview({ setCurrentTab }) {
       const academicYear = new Date().getFullYear();
       const financeSummaryUrl = `/finance/reports/summary?term=Term 1&academicYear=${academicYear}`;
       const results = await Promise.allSettled([
-        api.get('/students'),
-        api.get('/classes'),
+        api.get('/students?countOnly=true'),
+        api.get('/classes?countOnly=true'),
         api.get('/attendance/analytics?term=Term 1'),
         canViewFinance ? api.get(financeSummaryUrl) : Promise.resolve(null),
       ]);
@@ -41,10 +41,10 @@ export default function DashboardOverview({ setCurrentTab }) {
       setAttendanceSummary(attendance);
       setRevenueBreakdown(Array.isArray(finance?.revenue?.breakdown) ? finance.revenue.breakdown : []);
       setDashboardStats({
-        students: studentsResult.status === 'fulfilled' && Array.isArray(studentsResult.value) ? studentsResult.value.length : null,
+        students: studentsResult.status === 'fulfilled' && Number.isFinite(studentsResult.value?.total) ? studentsResult.value.total : null,
         attendance: attendance?.daily?.total > 0 && Number.isFinite(attendance.daily.rate) ? attendance.daily.rate : null,
         fees: Number.isFinite(finance?.revenue?.totalRevenue) ? finance.revenue.totalRevenue : null,
-        classes: classesResult.status === 'fulfilled' && Array.isArray(classesResult.value) ? classesResult.value.length : null,
+        classes: classesResult.status === 'fulfilled' && Number.isFinite(classesResult.value?.total) ? classesResult.value.total : null,
       });
     };
 

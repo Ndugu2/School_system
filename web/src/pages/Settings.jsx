@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
+import { api } from '../services/api';
 import GradingSchemeSettings from './GradingSchemeSettings';
 import {
-  School, Calendar, Users, Bell, Shield, Smartphone,
-  Save, Edit3, CheckCircle, Plus, Trash2, Key, Globe, 
+  School, Calendar, Users, Bell, Shield,
+  Save, CheckCircle, Plus,
   BookOpen, Clock, AlertTriangle
 } from 'lucide-react';
 
@@ -16,10 +17,73 @@ const TABS = [
   { id: 'security', label: 'Security', icon: Shield },
 ];
 
+const ACCOUNT_ROLES = [
+  { value: 'super-admin', label: 'Super Administrator' },
+  { value: 'admin', label: 'Administrator' },
+  { value: 'headteacher', label: 'Head Teacher' },
+  { value: 'deputy-head', label: 'Deputy Head Teacher' },
+  { value: 'director-of-studies', label: 'Director of Studies (DOS)' },
+  { value: 'hod', label: 'Head of Department (HOD)' },
+  { value: 'supervisor', label: 'Supervisor' },
+  { value: 'bursar', label: 'Finance Manager / Bursar' },
+  { value: 'inventory-manager', label: 'Inventory Manager' },
+  { value: 'registrar', label: 'Registrar' },
+  { value: 'academic-admin', label: 'Academic Administrator' },
+  { value: 'class-teacher', label: 'Class Teacher' },
+  { value: 'teacher', label: 'Teacher' },
+  { value: 'student', label: 'Student' },
+  { value: 'parent', label: 'Parent / Guardian' },
+];
+
+const roleLabels = Object.fromEntries(ACCOUNT_ROLES.map(({ value, label }) => [value, label]));
+
 export default function Settings() {
   const { user } = useAuth();
+  const canManageAccounts = ['super-admin', 'admin'].includes(user?.role);
   const [activeTab, setActiveTab] = useState('school');
   const [saved, setSaved] = useState(false);
+  const [users, setUsers] = useState([]);
+  const [usersLoading, setUsersLoading] = useState(false);
+  const [userError, setUserError] = useState('');
+  const [userSuccess, setUserSuccess] = useState('');
+  const [showUserForm, setShowUserForm] = useState(false);
+  const [creatingUser, setCreatingUser] = useState(false);
+  const [newUser, setNewUser] = useState({ name: '', email: '', password: '', role: 'teacher' });
+
+  useEffect(() => {
+    if (activeTab !== 'users') return undefined;
+    let isCurrent = true;
+    setUsersLoading(true);
+    setUserError('');
+    api.get('/auth/')
+      .then(data => { if (isCurrent) setUsers(Array.isArray(data) ? data : []); })
+      .catch(error => { if (isCurrent) setUserError(error.message || 'Unable to load user accounts.'); })
+      .finally(() => { if (isCurrent) setUsersLoading(false); });
+    return () => { isCurrent = false; };
+  }, [activeTab]);
+
+  const handleCreateUser = async (event) => {
+    event.preventDefault();
+    setUserError('');
+    setUserSuccess('');
+    if (!navigator.onLine) {
+      setUserError('Connect to the internet before creating an account.');
+      return;
+    }
+    setCreatingUser(true);
+    try {
+      const created = await api.post('/auth/', newUser);
+      if (created.offlineQueued) throw new Error('Connect to the internet before creating an account.');
+      setUsers(current => [created, ...current]);
+      setUserSuccess(`Account created for ${created.name}.`);
+      setNewUser({ name: '', email: '', password: '', role: 'teacher' });
+      setShowUserForm(false);
+    } catch (error) {
+      setUserError(error.message || 'Unable to create this account.');
+    } finally {
+      setCreatingUser(false);
+    }
+  };
 
   // School Profile state
   const [schoolProfile, setSchoolProfile] = useState({
@@ -42,15 +106,6 @@ export default function Settings() {
     { id: 3, name: 'Term III', start: '2026-09-15', end: '2026-11-28', status: 'upcoming' },
   ]);
   const [currentYear, setCurrentYear] = useState('2026');
-
-  // Users state
-  const [users, setUsers] = useState([
-    { id: 1, name: 'Ssekiboobi James', email: 'headteacher@ndugu.ac.ug', role: 'super-admin', status: 'active' },
-    { id: 2, name: 'Nakato Sarah', email: 'nakato.s@ndugu.ac.ug', role: 'admin', status: 'active' },
-    { id: 3, name: 'Tumwine Peter', email: 'tumwine.p@ndugu.ac.ug', role: 'teacher', status: 'active' },
-    { id: 4, name: 'Nalumansi Grace', email: 'nalumansi.g@ndugu.ac.ug', role: 'teacher', status: 'active' },
-    { id: 5, name: 'Kato Moses', email: 'kato.m@ndugu.ac.ug', role: 'teacher', status: 'inactive' },
-  ]);
 
   // Notifications state
   const [notifConfig, setNotifConfig] = useState({
@@ -105,6 +160,7 @@ export default function Settings() {
           {TABS.map(tab => {
             const Icon = tab.icon;
             const isActive = activeTab === tab.id;
+            if (tab.id === 'users' && !canManageAccounts) return null;
             // Only super-admin can see Security
             if (tab.id === 'security' && user?.role !== 'super-admin') return null;
             return (
@@ -244,15 +300,48 @@ export default function Settings() {
           {activeTab === 'grading' && <GradingSchemeSettings />}
 
           {/* === USER MANAGEMENT === */}
-          {activeTab === 'users' && (
+          {activeTab === 'users' && canManageAccounts && (
             <div style={styles.panel}>
               <div style={styles.panelHeader}>
                 <Users size={20} color="#8b5cf6" />
                 <h2 style={styles.panelTitle}>System Users</h2>
-                <button style={{ ...styles.saveBtn, marginLeft: 'auto', padding: '7px 14px', fontSize: 13 }}>
+                <button type="button" onClick={() => { setUserError(''); setUserSuccess(''); setShowUserForm(open => !open); }} style={{ ...styles.saveBtn, marginLeft: 'auto', padding: '7px 14px', fontSize: 13 }}>
                   <Plus size={14} /> Add User
                 </button>
               </div>
+              <p style={{ margin: '-10px 0 18px', color: 'var(--text-tertiary)', fontSize: 13 }}>Create staff, student, and parent accounts. Account access is provisioned by administrators.</p>
+              {userError && <div role="alert" style={{ ...styles.userNotice, background: '#fff1f0', borderColor: '#fecaca', color: '#991b1b' }}>{userError}</div>}
+              {userSuccess && <div role="status" style={{ ...styles.userNotice, background: '#ecfdf5', borderColor: '#a7f3d0', color: '#065f46' }}>{userSuccess}</div>}
+              {showUserForm && (
+                <form onSubmit={handleCreateUser} style={styles.createUserForm}>
+                  <div style={styles.formGrid}>
+                    <div style={styles.formGroup}>
+                      <label style={styles.formLabel} htmlFor="account-name">Full Name</label>
+                      <input id="account-name" required autoComplete="name" style={styles.formInput} value={newUser.name} onChange={event => setNewUser({ ...newUser, name: event.target.value })} />
+                    </div>
+                    <div style={styles.formGroup}>
+                      <label style={styles.formLabel} htmlFor="account-email">Email Address</label>
+                      <input id="account-email" required type="email" autoComplete="email" style={styles.formInput} value={newUser.email} onChange={event => setNewUser({ ...newUser, email: event.target.value })} />
+                    </div>
+                    <div style={styles.formGroup}>
+                      <label style={styles.formLabel} htmlFor="account-password">Temporary Password</label>
+                      <input id="account-password" required type="password" minLength={12} autoComplete="new-password" style={styles.formInput} value={newUser.password} onChange={event => setNewUser({ ...newUser, password: event.target.value })} />
+                    </div>
+                    <div style={styles.formGroup}>
+                      <label style={styles.formLabel} htmlFor="account-role">Account Role</label>
+                      <select id="account-role" style={styles.formInput} value={newUser.role} onChange={event => setNewUser({ ...newUser, role: event.target.value })}>
+                        {ACCOUNT_ROLES.filter(role => role.value !== 'super-admin' || user?.role === 'super-admin').map(role => <option key={role.value} value={role.value}>{role.label}</option>)}
+                      </select>
+                    </div>
+                  </div>
+                  <div style={styles.createUserActions}>
+                    <button type="button" onClick={() => setShowUserForm(false)} style={styles.cancelUserBtn}>Cancel</button>
+                    <button type="submit" disabled={creatingUser} style={{ ...styles.saveBtn, opacity: creatingUser ? 0.7 : 1 }}>
+                      {creatingUser ? 'Creating account…' : 'Create account'}
+                    </button>
+                  </div>
+                </form>
+              )}
               <div style={{ overflowX: 'auto' }}>
                 <table style={styles.table}>
                   <thead>
@@ -261,14 +350,13 @@ export default function Settings() {
                       <th style={styles.th}>Email / Username</th>
                       <th style={styles.th}>Role</th>
                       <th style={styles.th}>Status</th>
-                      <th style={styles.th}>Actions</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {users.map((u, i) => {
+                    {usersLoading ? <tr><td style={styles.td} colSpan={4}>Loading accounts…</td></tr> : users.length === 0 && !userError ? <tr><td style={styles.td} colSpan={4}>No user accounts found.</td></tr> : users.map((u, i) => {
                       const rc = roleColors[u.role] || { bg: '#f3f4f6', color: '#374151' };
                       return (
-                        <tr key={u.id} style={i % 2 === 0 ? styles.trEven : styles.trOdd}>
+                        <tr key={u._id || u.id} style={i % 2 === 0 ? styles.trEven : styles.trOdd}>
                           <td style={{ ...styles.td, fontWeight: 600 }}>
                             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                               <div style={{
@@ -277,7 +365,7 @@ export default function Settings() {
                                 display: 'flex', alignItems: 'center', justifyContent: 'center',
                                 fontSize: 13, fontWeight: 700, flexShrink: 0,
                               }}>
-                                {u.name.charAt(0)}
+                                {(u.name || '?').charAt(0)}
                               </div>
                               {u.name}
                             </div>
@@ -285,32 +373,17 @@ export default function Settings() {
                           <td style={{ ...styles.td, color: 'var(--text-tertiary)' }}>{u.email}</td>
                           <td style={styles.td}>
                             <span style={{ padding: '3px 10px', borderRadius: 20, fontSize: 12, fontWeight: 700, backgroundColor: rc.bg, color: rc.color }}>
-                              {u.role.toUpperCase()}
+                              {roleLabels[u.role] || u.role}
                             </span>
                           </td>
                           <td style={styles.td}>
                             <span style={{
                               padding: '3px 10px', borderRadius: 20, fontSize: 12, fontWeight: 600,
-                              backgroundColor: u.status === 'active' ? '#d1fae5' : '#fee2e2',
-                              color: u.status === 'active' ? '#065f46' : '#991b1b',
+                              backgroundColor: u.isActive ? '#d1fae5' : '#fee2e2',
+                              color: u.isActive ? '#065f46' : '#991b1b',
                             }}>
-                              {u.status}
+                              {u.isActive ? 'Active' : 'Inactive'}
                             </span>
-                          </td>
-                          <td style={styles.td}>
-                            <div style={{ display: 'flex', gap: 8 }}>
-                              <button style={styles.actionBtn} title="Edit">
-                                <Edit3 size={14} />
-                              </button>
-                              <button style={styles.actionBtn} title="Reset Password">
-                                <Key size={14} />
-                              </button>
-                              {u.id !== 1 && (
-                                <button style={{ ...styles.actionBtn, color: '#ef4444' }} title="Remove">
-                                  <Trash2 size={14} />
-                                </button>
-                              )}
-                            </div>
                           </td>
                         </tr>
                       );
@@ -544,6 +617,10 @@ const styles = {
     padding: '14px 16px', backgroundColor: 'var(--bg-primary)',
     border: '1px solid var(--border)', borderRadius: 10,
   },
+  userNotice: { marginBottom: 14, padding: '10px 12px', border: '1px solid', borderRadius: 8, fontSize: 13 },
+  createUserForm: { marginBottom: 20, padding: 18, border: '1px solid var(--border)', backgroundColor: 'var(--bg-primary)' },
+  createUserActions: { display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 16 },
+  cancelUserBtn: { padding: '9px 16px', border: '1px solid var(--border)', backgroundColor: 'var(--bg-secondary)', color: 'var(--text-secondary)', fontSize: 13, fontWeight: 600, cursor: 'pointer' },
   toggle: { cursor: 'pointer' },
   toggleTrack: {
     width: 48, height: 26, borderRadius: 13, position: 'relative',

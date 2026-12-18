@@ -19,7 +19,7 @@ const ROLE_VALUES = {
   'Class Teacher': 'class-teacher',
 };
 
-const emptyForm = { name: '', role: 'Teacher', department: 'Sciences', qualification: "Bachelor's Degree", phone: '', email: '', subjects: '', joinDate: '', status: 'active' };
+const emptyForm = { name: '', role: 'Teacher', department: 'Sciences', qualification: "Bachelor's Degree", phone: '', email: '', password: '', subjects: '', joinDate: '', status: 'active' };
 
 export default function StaffDirectory() {
   const [staff, setStaff] = useState([]);
@@ -30,6 +30,7 @@ export default function StaffDirectory() {
   const [form, setForm] = useState(emptyForm);
   const [editId, setEditId] = useState(null);
   const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState('');
 
   useEffect(() => {
     api.get('/hr/staff').then(setStaff).catch(() => setStaff([])).finally(() => setLoading(false));
@@ -42,33 +43,41 @@ export default function StaffDirectory() {
     return matchSearch && matchRole;
   });
 
-  const openAdd = () => { setForm(emptyForm); setEditId(null); setShowModal(true); };
+  const openAdd = () => { setForm(emptyForm); setEditId(null); setSaveError(''); setShowModal(true); };
   const openEdit = (st) => {
     setForm({ ...st, subjects: Array.isArray(st.subjects) ? st.subjects.join(', ') : '' });
     setEditId(st._id);
+    setSaveError('');
     setShowModal(true);
   };
 
   const handleSave = async () => {
     if (!form.name || !form.email) return;
+    if ((!editId || form.password) && (form.password || '').length < 12) {
+      setSaveError('Account passwords must be at least 12 characters.');
+      return;
+    }
     setSaving(true);
     const payload = { ...form, subjects: form.subjects ? form.subjects.split(',').map(s => s.trim()).filter(Boolean) : [] };
     try {
       if (editId) {
         if (form.source === 'user') {
-          await api.put(`/auth/${editId}`, { name: form.name, email: form.email, role: ROLE_VALUES[form.role] || 'teacher', isActive: form.status === 'active' });
+          await api.put(`/auth/${editId}`, { name: form.name, email: form.email, role: ROLE_VALUES[form.role] || 'teacher', isActive: form.status === 'active', ...(form.password ? { password: form.password } : {}) });
         } else {
           await api.put(`/hr/staff/${editId}`, payload);
         }
         setStaff(prev => prev.map(s => s._id === editId ? { ...s, ...payload } : s));
       } else {
-        const created = await api.post('/auth', { name: form.name, email: form.email, role: ROLE_VALUES[form.role] || 'teacher', isActive: form.status === 'active' });
+        const created = await api.post('/auth', { name: form.name, email: form.email, password: form.password, role: ROLE_VALUES[form.role] || 'teacher', isActive: form.status === 'active' });
         const staffMember = { ...payload, _id: created.id, source: 'user' };
         setStaff(prev => [...prev, staffMember]);
       }
-    } catch {}
-    setShowModal(false);
-    setSaving(false);
+      setShowModal(false);
+    } catch (err) {
+      setSaveError(err.message || 'Could not save this staff account.');
+    } finally {
+      setSaving(false);
+    }
   };
 
   const handleDelete = async (id) => {
@@ -158,6 +167,7 @@ export default function StaffDirectory() {
               <button style={s.closeBtn} onClick={() => setShowModal(false)}><X size={18} /></button>
             </div>
             <div style={s.modalBody}>
+              {saveError && <div style={{ color: 'var(--danger)', marginBottom: 12 }}>{saveError}</div>}
               <div style={s.formGrid}>
                 <div style={s.formGroup}>
                   <label style={s.label}>Full Name *</label>
@@ -167,6 +177,10 @@ export default function StaffDirectory() {
                   <label style={s.label}>Email *</label>
                   <input style={s.input} type="email" value={form.email} onChange={e => setForm(p => ({ ...p, email: e.target.value }))} placeholder="e.g. okello@ndugu.ac.ug" />
                 </div>
+                {(!editId || form.source === 'user') && <div style={s.formGroup}>
+                  <label style={s.label}>{editId ? 'Reset Password (optional)' : 'Initial Password (12+ characters)'}</label>
+                  <input style={s.input} type="password" minLength={12} autoComplete="new-password" value={form.password || ''} onChange={e => setForm(p => ({ ...p, password: e.target.value }))} />
+                </div>}
                 <div style={s.formGroup}>
                   <label style={s.label}>Role</label>
                   <select style={s.input} value={form.role} onChange={e => setForm(p => ({ ...p, role: e.target.value }))}>

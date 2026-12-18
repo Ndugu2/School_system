@@ -50,6 +50,9 @@ npm run install:all
   JWT_REFRESH_SECRET=your_refresh_secret
   ```
   Create the Atlas database user and allow your development IP in MongoDB Atlas before starting the backend. URL-encode special characters in the database username or password.
+
+> **Security note:** `INITIAL_SETUP_TOKEN` is required only for first-run super-admin registration. Use a strong random value (e.g. `openssl rand -hex 32`). Once your first admin account is created, you can remove this variable from your environment — it has no effect once any user exists in the database.
+
 - In `/web/.env`:
   ```env
   VITE_API_URL=http://localhost:5000/api

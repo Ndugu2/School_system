@@ -21,7 +21,7 @@ export default function TeachersTab({
   const [teacherForm, setTeacherForm] = useState({
     name: '',
     email: '',
-    password: 'TeacherPass2026!',
+    password: '',
     qualification: '',
     phoneNumber: '',
     selectedSubjects: [],
@@ -70,7 +70,7 @@ export default function TeachersTab({
       setTeacherForm({
         name: '',
         email: '',
-        password: 'TeacherPass2026!',
+        password: '',
         qualification: '',
         phoneNumber: '',
         selectedSubjects: [],
@@ -325,8 +325,10 @@ export default function TeachersTab({
                   <div>
                     <label style={{ fontSize: '13px', fontWeight: 700, color: '#cbd5e1', display: 'block', marginBottom: '6px' }}>Full Name *</label>
                     <input 
-                      type="text" 
+                      type="password"
                       required 
+                      minLength={12}
+                      autoComplete="new-password"
                       placeholder="e.g. Arthur Mukasa"
                       value={teacherForm.name}
                       onChange={e => setTeacherForm({ ...teacherForm, name: e.target.value })}

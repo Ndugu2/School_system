@@ -173,6 +173,31 @@ router.get('/structures', protect, async (req, res) => {
   }
 });
 
+/**
+ * @swagger
+ * /fees/payments:
+ *   post:
+ *     summary: Submit a fee payment (cash, bank transfer, or MTN MoMo)
+ *     tags: [Fees]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [studentId, amount, term, method]
+ *             properties:
+ *               studentId: { type: string }
+ *               amount: { type: number, description: 'Amount in UGX' }
+ *               term: { type: string, example: 'Term 1' }
+ *               method: { type: string, enum: [cash, bank_transfer, momo, cheque] }
+ *               momoPhone: { type: string, description: 'MTN MoMo phone number, required when method=momo' }
+ *     responses:
+ *       201:
+ *         description: Payment recorded successfully
+ *       400:
+ *         description: Validation error
+ */
 // @route   POST /api/fees/payments
 // @desc    Record/pay student fees (Stage 1: Recorded)
 // @access  Private (Admin/Super-Admin/Bursar/Parent for self)
@@ -357,6 +382,27 @@ router.get('/payments/pipeline', protect, authorize('bursar', 'admin', 'super-ad
   }
 });
 
+/**
+ * @swagger
+ * /fees/invoice/{studentId}/{term}:
+ *   get:
+ *     summary: Get fee invoice for a student
+ *     tags: [Fees]
+ *     parameters:
+ *       - in: path
+ *         name: studentId
+ *         required: true
+ *         schema: { type: string }
+ *       - in: path
+ *         name: term
+ *         required: true
+ *         schema: { type: string, example: 'Term 1' }
+ *     responses:
+ *       200:
+ *         description: Invoice data with balance and payment history
+ *       404:
+ *         description: Student or fee structure not found
+ */
 // @route   GET /api/fees/invoice/:studentId/:term
 // @desc    Get current invoice & payment details for a student
 // @access  Private

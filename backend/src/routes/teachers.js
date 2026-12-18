@@ -1,16 +1,41 @@
 const express = require('express');
 const Teacher = require('../models/Teacher');
 const User = require('../models/User');
+const { logAudit } = require('../middleware/auditLog');
+const { MIN_ACCOUNT_PASSWORD_LENGTH, isAcceptableAccountPassword } = require('../utils/passwordPolicy');
 const { protect, authorize } = require('../middleware/auth');
 const router = express.Router();
+
+router.patch('/:id/academic-assignment', protect, authorize('director-of-studies'), async (req, res) => {
+  try {
+    const teacher = await Teacher.findById(req.params.id);
+    if (!teacher) return res.status(404).json({ error: { message: 'Teacher profile not found' } });
+    const { subjects, classes, departments } = req.body;
+    if (subjects !== undefined && !Array.isArray(subjects)) return res.status(400).json({ error: { message: 'subjects must be an array' } });
+    if (classes !== undefined && !Array.isArray(classes)) return res.status(400).json({ error: { message: 'classes must be an array' } });
+    if (departments !== undefined && !Array.isArray(departments)) return res.status(400).json({ error: { message: 'departments must be an array' } });
+    const oldValue = { subjects: teacher.subjects, classes: teacher.classes, departments: teacher.departments };
+    if (subjects !== undefined) teacher.subjects = subjects;
+    if (classes !== undefined) teacher.classes = classes;
+    if (departments !== undefined) teacher.departments = departments;
+    await teacher.save();
+    await logAudit(req, { action: 'teacher.academic-assignment-updated', module: 'teachers', recordId: teacher._id,
+      oldValue, newValue: { subjects: teacher.subjects, classes: teacher.classes, departments: teacher.departments } });
+    const updated = await Teacher.findById(teacher._id).populate('user', '-password').populate('subjects').populate('classes');
+    res.json(updated);
+  } catch (err) { res.status(400).json({ error: { message: err.message } }); }
+});
 
 // @route   POST /api/teachers
 // @desc    Add a teacher profile (Creates User account + Teacher profile)
 // @access  Private (Admin/Super-Admin/Headteacher/DOS)
-router.post('/', protect, authorize('admin', 'super-admin', 'headteacher', 'director-of-studies', 'academic-admin'), async (req, res) => {
+router.post('/', protect, authorize('admin', 'super-admin'), async (req, res) => {
   const { name, email, password, qualification, phoneNumber, subjects, classes, departments, role = 'teacher' } = req.body;
   if (!['teacher', 'class-teacher', 'hod'].includes(role)) {
     return res.status(400).json({ error: { message: 'Teacher accounts may only use teacher, class-teacher, or hod roles' } });
+  }
+  if (!isAcceptableAccountPassword(password)) {
+    return res.status(400).json({ error: { message: `Set an account password of at least ${MIN_ACCOUNT_PASSWORD_LENGTH} characters` } });
   }
 
   try {
@@ -22,7 +47,7 @@ router.post('/', protect, authorize('admin', 'super-admin', 'headteacher', 'dire
     const user = await User.create({
       name,
       email,
-      password: password || 'teacher123',
+      password,
       role
     });
 

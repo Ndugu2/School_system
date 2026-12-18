@@ -4,7 +4,9 @@ const rateLimit = require('express-rate-limit');
 const User = require('../models/User');
 const { protect } = require('../middleware/auth');
 const { ROLES, ADMIN_ROLES } = require('../config/roles');
+const { MIN_ACCOUNT_PASSWORD_LENGTH, isAcceptableAccountPassword } = require('../utils/passwordPolicy');
 const router = express.Router();
+const ACCOUNT_CREATION_ROLES = [ROLES.SUPER_ADMIN, ROLES.ADMIN];
 
 const loginLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
@@ -24,11 +26,45 @@ const generateRefreshToken = (id) => {
   return jwt.sign({ id }, process.env.JWT_REFRESH_SECRET, { expiresIn: '7d' });
 };
 
+/**
+ * @swagger
+ * /auth/register:
+ *   post:
+ *     summary: Register a new user account
+ *     description: First registration auto-assigns super-admin. Subsequent registrations require an admin Bearer token.
+ *     tags: [Auth]
+ *     security: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [name, email, password]
+ *             properties:
+ *               name: { type: string }
+ *               email: { type: string, format: email }
+ *               password: { type: string, minLength: 8 }
+ *               role: { type: string }
+ *               setupToken: { type: string, description: 'Required only for the very first super-admin registration' }
+ *     responses:
+ *       201:
+ *         description: User created successfully
+ *       400:
+ *         description: Validation error or user already exists
+ *       401:
+ *         description: Authentication required for subsequent registrations
+ *       403:
+ *         description: Insufficient permissions
+ */
 // @route   POST /api/auth/register
 // @desc    Register a user (First user gets super-admin automatically, subsequent registrations require admin role)
 // @access  Public (for first super-admin) / Private (for subsequent)
 router.post('/register', async (req, res) => {
   const { name, email, password, role } = req.body;
+  if (!isAcceptableAccountPassword(password)) {
+    return res.status(400).json({ error: { message: `Password must be at least ${MIN_ACCOUNT_PASSWORD_LENGTH} characters` } });
+  }
 
   try {
     const userExists = await User.findOne({ email });
@@ -41,8 +77,12 @@ router.post('/register', async (req, res) => {
     let userRole = role || ROLES.STUDENT;
 
     if (userCount === 0) {
-      if (process.env.ALLOW_INITIAL_ADMIN_SETUP !== 'true') {
-        return res.status(403).json({ error: { message: 'Initial administrator setup is disabled' } });
+      const setupToken = process.env.INITIAL_SETUP_TOKEN;
+      if (!setupToken) {
+        return res.status(403).json({ error: { message: 'Initial setup token is not configured. Set INITIAL_SETUP_TOKEN in environment variables.' } });
+      }
+      if (req.body.setupToken !== setupToken) {
+        return res.status(403).json({ error: { message: 'Invalid setup token' } });
       }
       // First user is super-admin
       userRole = ROLES.SUPER_ADMIN;
@@ -59,7 +99,7 @@ router.post('/register', async (req, res) => {
       try {
         const decoded = jwt.verify(token, process.env.JWT_SECRET);
         const requestor = await User.findById(decoded.id);
-        if (!requestor || !ADMIN_ROLES.includes(requestor.role)) {
+        if (!requestor || !ACCOUNT_CREATION_ROLES.includes(requestor.role)) {
           return res.status(403).json({ error: { message: 'Only administrators can register new accounts' } });
         }
         // Only an existing super-admin may grant the super-admin role.
@@ -95,6 +135,39 @@ router.post('/register', async (req, res) => {
   }
 });
 
+/**
+ * @swagger
+ * /auth/login:
+ *   post:
+ *     summary: Authenticate and receive JWT tokens
+ *     tags: [Auth]
+ *     security: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [email, password]
+ *             properties:
+ *               email: { type: string, format: email }
+ *               password: { type: string }
+ *     responses:
+ *       200:
+ *         description: Login successful, returns accessToken and refreshToken
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 accessToken: { type: string }
+ *                 refreshToken: { type: string }
+ *                 user: { $ref: '#/components/schemas/User' }
+ *       401:
+ *         description: Invalid credentials
+ *       429:
+ *         description: Too many login attempts
+ */
 // @route   POST /api/auth/login
 // @desc    Authenticate user & get token
 // @access  Public
@@ -295,22 +368,29 @@ router.get('/refresh', async (req, res) => {
 // @access  Private (admin/super-admin)
 router.post('/', protect, async (req, res) => {
   try {
-    if (!ADMIN_ROLES.includes(req.user.role)) {
+    if (!ACCOUNT_CREATION_ROLES.includes(req.user.role)) {
       return res.status(403).json({ error: { message: 'Admin privileges required' } });
     }
     const { name, email, password, role, isActive } = req.body;
+    const accountRole = role || ROLES.STUDENT;
+    if (!Object.values(ROLES).includes(accountRole)) {
+      return res.status(400).json({ error: { message: 'Invalid account role' } });
+    }
+    if (!isAcceptableAccountPassword(password)) {
+      return res.status(400).json({ error: { message: `Password must be at least ${MIN_ACCOUNT_PASSWORD_LENGTH} characters` } });
+    }
     const exists = await User.findOne({ email });
     if (exists) {
       return res.status(400).json({ error: { message: 'User already exists with this email' } });
     }
-    if (role === ROLES.SUPER_ADMIN && req.user.role !== ROLES.SUPER_ADMIN) {
+    if (accountRole === ROLES.SUPER_ADMIN && req.user.role !== ROLES.SUPER_ADMIN) {
       return res.status(403).json({ error: { message: 'Only a super-admin can create another super-admin' } });
     }
     const user = await User.create({
       name,
       email,
-      password: password || 'defaultPass123!',
-      role: role || 'student',
+      password,
+      role: accountRole,
       isActive: isActive !== undefined ? isActive : true
     });
     res.status(201).json({
@@ -376,6 +456,9 @@ router.put('/:id', protect, async (req, res) => {
       return res.status(403).json({ error: { message: 'Admin privileges required' } });
     }
     const { name, email, role, isActive, password } = req.body;
+    if (password !== undefined && !isAcceptableAccountPassword(password)) {
+      return res.status(400).json({ error: { message: `Password must be at least ${MIN_ACCOUNT_PASSWORD_LENGTH} characters` } });
+    }
     const user = await User.findById(req.params.id);
     if (!user) {
       return res.status(404).json({ error: { message: 'User not found' } });

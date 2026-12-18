@@ -8,7 +8,7 @@ class SMSService {
     const username = process.env.AT_USERNAME || process.env.AFRIKAS_TALKING_USERNAME;
     const environment = process.env.AT_ENVIRONMENT || 'sandbox';
     if (!apiKey || !username) {
-      throw new Error('Africa’s Talking SMS credentials are not configured');
+      throw new Error('Africa's Talking SMS credentials are not configured');
     }
     if (!['sandbox', 'production'].includes(environment)) throw new Error('AT_ENVIRONMENT must be sandbox or production');
     if (environment === 'sandbox') {
@@ -31,7 +31,7 @@ class SMSService {
     );
     const recipients = response.data.SMSMessageData?.Recipients || [];
     if (!recipients.some(recipient => recipient.statusCode === 101 || recipient.status === 'Success')) {
-      throw new Error('Africa’s Talking did not accept the SMS for delivery');
+      throw new Error('Africa's Talking did not accept the SMS for delivery');
     }
     return { success: true, status: 'accepted', data: response.data };
   }

@@ -66,7 +66,7 @@ router.post('/', protect, authorize('admin', 'super-admin'), async (req, res) =>
 });
 
 // @route   GET /api/classes
-// @desc    Get all classes
+// @desc    Get all classes (supports ?countOnly=true for a lightweight count)
 // @access  Private
 router.get('/', protect, authorize('admin', 'super-admin', 'supervisor', 'deputy-head', 'academic-admin', 'class-teacher', 'teacher'), async (req, res) => {
   try {
@@ -75,6 +75,12 @@ router.get('/', protect, authorize('admin', 'super-admin', 'supervisor', 'deputy
       const teacher = await Teacher.findOne({ user: req.user._id }).select('classes');
       query._id = { $in: teacher?.classes || [] };
     }
+
+    if (req.query.countOnly === 'true') {
+      const total = await Class.countDocuments(query);
+      return res.status(200).json({ total });
+    }
+
     const classes = await Class.find(query)
       .populate('classTeacher', 'name email')
       .populate('streams.classTeacher', 'name email')

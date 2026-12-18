@@ -92,7 +92,7 @@ export default function Teachers() {
         await api.post('/teachers', {
           ...payload,
           email: formData.email,
-          password: formData.password || 'teacher123',
+          password: formData.password,
         });
       }
 
@@ -261,8 +261,8 @@ export default function Teachers() {
 
                 {!editingTeacherId && (
                   <div style={{ ...styles.fieldGroup, gridColumn: 'span 2' }}>
-                    <label style={styles.label}>Account Password</label>
-                    <input type="password" name="password" value={formData.password} onChange={handleChange} style={styles.input} placeholder="Default is teacher123" />
+                    <label style={styles.label}>Account Password (at least 12 characters)</label>
+                    <input type="password" name="password" required minLength={12} value={formData.password} onChange={handleChange} style={styles.input} autoComplete="new-password" />
                   </div>
                 )}
 

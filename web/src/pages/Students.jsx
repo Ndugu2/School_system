@@ -14,6 +14,7 @@ export default function Students() {
   const [formData, setFormData] = useState({
     name: '',
     email: '',
+    password: '',
     dob: '',
     gender: 'Male',
     classId: '',
@@ -64,6 +65,7 @@ export default function Students() {
       setFormData({
         name: '',
         email: '',
+        password: '',
         dob: '',
         gender: 'Male',
         classId: classes[0]?._id || '',
@@ -216,6 +218,11 @@ export default function Students() {
                 <div style={styles.fieldGroup}>
                   <label style={styles.label}>School Email Address</label>
                   <input type="email" name="email" value={formData.email} onChange={handleChange} style={styles.input} placeholder="john@school.com" />
+                </div>
+
+                <div style={styles.fieldGroup}>
+                  <label style={styles.label}>Account Password (at least 12 characters)</label>
+                  <input type="password" name="password" required minLength={12} autoComplete="new-password" value={formData.password} onChange={handleChange} style={styles.input} />
                 </div>
 
                 <div style={styles.fieldGroup}>
